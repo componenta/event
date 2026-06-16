@@ -1,0 +1,38 @@
+{
+    "name": "componenta/event",
+    "description": "PSR-14 compliant event dispatcher with prioritized and composite listener providers",
+    "keywords": [
+        "event",
+        "event-dispatcher",
+        "psr-14",
+        "listener",
+        "prioritized"
+    ],
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "psr/event-dispatcher": "^1.0"
+    },
+    "require-dev": {
+        "pestphp/pest": "^4.0",
+        "phpunit/phpunit": "^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Componenta\\Event\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Componenta\\Event\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "stable"
+}
