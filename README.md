@@ -3,7 +3,7 @@
 ![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-blue)
 ![License MIT](https://img.shields.io/badge/License-MIT-green)
 ![PSR-14](https://img.shields.io/badge/PSR-14-informational)
-![Tests](https://img.shields.io/badge/tests-69%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-79%20passed-brightgreen)
 
 Minimal PSR-14 event dispatcher with prioritized and composite listener providers. Mutable providers with unsubscribe tokens, immutable dispatcher.
 
@@ -59,7 +59,9 @@ Events implementing `Psr\EventDispatcher\StoppableEventInterface` halt propagati
 
 ### `ListenerProvider`
 
-Plain listener registry keyed by event class. `addListener()` returns an unsubscribe closure.
+Plain listener registry keyed by the exact concrete event class. Both built-in registries match the registered class name against `$event::class`. Applications that route parent types or interfaces can supply a corresponding PSR-14 listener provider.
+
+`addListener()` returns a token for one registration. The token can be invoked repeatedly and releases its reference to the provider after the first invocation.
 
 ```php
 $provider = new ListenerProvider();
@@ -74,7 +76,7 @@ $provider->contains(PostPublished::class, $handler);        // bool
 
 ### `PrioritizedProvider`
 
-Listeners are dispatched in priority order. Sorting is lazy and cache-aware — adding a listener after a dispatch invalidates the cached order.
+Listeners are dispatched in priority order. Sorting is lazy and cached per event class. Adding a listener invalidates only that class's order.
 
 ```php
 use Componenta\Event\Provider\PrioritizedProvider;
@@ -86,6 +88,8 @@ $provider->addListener(CommentPosted::class, $defaultHandler);  // 0 by default
 ```
 
 Priorities are resolved in this order: explicit `$priority` argument → `PrioritizedListenerInterface::$priority` → `0`. Listeners with equal priority are dispatched in registration order (stable sort).
+
+`removeListener()` removes the earliest matching registration. Use its unsubscribe token to remove a specific registration when a listener was added more than once.
 
 ### `PrioritizedListenerInterface`
 
@@ -106,7 +110,7 @@ $provider->addListener(AuditEvent::class, new LogAuditEvent());  // priority 100
 
 ### `CompositeProvider`
 
-Aggregates multiple providers into one. `contains()` is recursive; `has()` works across `EventTypeAwareProviderInterface` children.
+Aggregates multiple providers into one. `contains()` checks nested composites, and `has()` works across `EventTypeAwareProviderInterface` children. Registration rejects provider cycles.
 
 ```php
 use Componenta\Event\Provider\CompositeProvider;

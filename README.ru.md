@@ -3,7 +3,7 @@
 ![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-blue)
 ![License MIT](https://img.shields.io/badge/License-MIT-green)
 ![PSR-14](https://img.shields.io/badge/PSR-14-informational)
-![Tests](https://img.shields.io/badge/tests-69%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-79%20passed-brightgreen)
 
 Минимальный PSR-14 event-диспатчер с приоритизированным и композитным провайдерами. Мутабельные провайдеры с токенами отписки, иммутабельный диспатчер.
 
@@ -59,7 +59,9 @@ $fork  = $dispatcher->withProvider($otherProvider);    // новый экзем�
 
 ### `ListenerProvider`
 
-Реестр листенеров по классу события. `addListener()` возвращает замыкание-токен для отписки.
+Реестр слушателей по конкретному классу события. Оба встроенных реестра сопоставляют зарегистрированное имя класса со значением `$event::class`. Для подписок по родительским классам или интерфейсам можно передать диспетчеру другой PSR-14 provider.
+
+`addListener()` возвращает токен одной регистрации. Его можно вызывать повторно. После первого вызова он освобождает ссылку на provider.
 
 ```php
 $provider = new ListenerProvider();
@@ -74,7 +76,7 @@ $provider->contains(PostPublished::class, $handler);        // bool
 
 ### `PrioritizedProvider`
 
-Слушатели обходятся в порядке приоритета. Сортировка ленивая и кэшируемая — добавление нового слушателя после `dispatch` инвалидирует кеш.
+Слушатели обходятся в порядке приоритета. Сортировка выполняется при первом обращении к классу события. Добавление слушателя сбрасывает кэш только для его класса.
 
 ```php
 use Componenta\Event\Provider\PrioritizedProvider;
@@ -86,6 +88,8 @@ $provider->addListener(CommentPosted::class, $defaultHandler);  // по умол
 ```
 
 Приоритет берётся в таком порядке: явный аргумент `$priority` → `PrioritizedListenerInterface::$priority` → `0`. При равных приоритетах сохраняется порядок регистрации (стабильная сортировка).
+
+`removeListener()` снимает самую раннюю из совпадающих регистраций. Чтобы снять конкретную регистрацию одного и того же слушателя, используйте её токен отписки.
 
 ### `PrioritizedListenerInterface`
 
@@ -106,7 +110,7 @@ $provider->addListener(AuditEvent::class, new LogAuditEvent());  // приори
 
 ### `CompositeProvider`
 
-Объединяет несколько провайдеров в один. `contains()` работает рекурсивно; `has()` — через дочерние `EventTypeAwareProviderInterface`.
+Объединяет несколько провайдеров в один. `contains()` проверяет вложенные композиты, а `has()` работает через дочерние `EventTypeAwareProviderInterface`. Регистрация отклоняет циклические связи.
 
 ```php
 use Componenta\Event\Provider\CompositeProvider;

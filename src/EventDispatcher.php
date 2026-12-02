@@ -25,9 +25,18 @@ final readonly class EventDispatcher implements EventDispatcherInterface
             return $event;
         }
 
-        foreach ($this->provider->getListenersForEvent($event) as $listener) {
-            $listener($event);
-            if ($stoppable && $event->isPropagationStopped()) return $event;
+        /** @var iterable<callable> $listeners PSR-14 providers return type-compatible callables. */
+        $listeners = $this->provider->getListenersForEvent($event);
+        foreach ($listeners as $listener) {
+            if ($stoppable && $event->isPropagationStopped()) {
+                break;
+            }
+            $argument = $event;
+            $listener($argument);
+            unset($argument);
+            if ($stoppable && $event->isPropagationStopped()) {
+                break;
+            }
         }
 
         return $event;

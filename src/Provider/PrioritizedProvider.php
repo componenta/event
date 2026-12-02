@@ -9,7 +9,8 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
     /** @var array<class-string, array<int, array{0: callable, 1: int}>> */
     private array $listeners = [];
 
-    private bool $sorted = false;
+    /** @var array<class-string, true>|bool Legacy serialized providers store a global boolean. */
+    private array|bool $sorted = false;
 
     private int $nextId = 0;
 
@@ -25,9 +26,10 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
 
     public function getListenersForEvent(object $event): \Generator
     {
-        $this->sort();
+        $eventType = $event::class;
+        $this->sort($eventType);
 
-        foreach ($this->listeners[$event::class] ?? [] as [$listener,]) {
+        foreach ($this->listeners[$eventType] ?? [] as [$listener,]) {
             yield $listener;
         }
     }
@@ -43,20 +45,29 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
      */
     public function addListener(string $eventType, callable $listener, ?int $priority = null): \Closure
     {
+        $id = $this->register($eventType, $listener, $priority);
+        $owner = $this;
+
+        return static function () use (&$owner, $eventType, $id): void {
+            $provider = $owner;
+            $owner = null;
+            $provider?->removeRegistration($eventType, $id);
+        };
+    }
+
+    /** @param class-string $eventType */
+    private function register(string $eventType, callable $listener, ?int $priority): int
+    {
         $priority ??= $listener instanceof PrioritizedListenerInterface
             ? $listener->priority
             : 0;
 
         $id = $this->nextId++;
         $this->listeners[$eventType][$id] = [$listener, $priority];
-        $this->sorted = false;
-
-        return function () use ($eventType, $id): void {
-            unset($this->listeners[$eventType][$id]);
-            if (empty($this->listeners[$eventType])) {
-                unset($this->listeners[$eventType]);
-            }
-        };
+        if (is_array($this->sorted)) {
+            unset($this->sorted[$eventType]);
+        }
+        return $id;
     }
 
     /**
@@ -71,7 +82,7 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
     {
         foreach ($listeners as $eventType => $group) {
             foreach ($this->normalizeGroup($group) as [$listener, $priority]) {
-                $this->addListener($eventType, $listener, $priority);
+                $this->register($eventType, $listener, $priority);
             }
         }
         return $this;
@@ -108,6 +119,7 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
         }
     }
 
+    /** @phpstan-assert-if-true array{0: callable, 1: int} $value */
     private function isPriorityPair(mixed $value): bool
     {
         return is_array($value)
@@ -122,18 +134,29 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
      */
     public function removeListener(string $eventType, callable $listener): bool
     {
-        if (!isset($this->listeners[$eventType])) return false;
-
-        foreach ($this->listeners[$eventType] as $id => [$registered,]) {
-            if ($registered === $listener) {
-                unset($this->listeners[$eventType][$id]);
-                if (empty($this->listeners[$eventType])) {
-                    unset($this->listeners[$eventType]);
-                }
-                return true;
+        $oldestId = null;
+        foreach ($this->listeners[$eventType] ?? [] as $id => [$registered,]) {
+            if ($registered === $listener && ($oldestId === null || $id < $oldestId)) {
+                $oldestId = $id;
             }
         }
-        return false;
+        if ($oldestId === null) {
+            return false;
+        }
+        $this->removeRegistration($eventType, $oldestId);
+        return true;
+    }
+
+    /** @param class-string $eventType */
+    private function removeRegistration(string $eventType, int $id): void
+    {
+        unset($this->listeners[$eventType][$id]);
+        if (empty($this->listeners[$eventType])) {
+            unset($this->listeners[$eventType]);
+            if (is_array($this->sorted)) {
+                unset($this->sorted[$eventType]);
+            }
+        }
     }
 
     /**
@@ -155,19 +178,24 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
         return false;
     }
 
-    private function sort(): void
+    /** @param class-string $eventType */
+    private function sort(string $eventType): void
     {
-        if ($this->sorted) return;
+        if (!isset($this->listeners[$eventType])) {
+            return;
+        }
+        if (is_bool($this->sorted)) {
+            $this->sorted = [];
+        }
+        if (isset($this->sorted[$eventType])) {
+            return;
+        }
 
         $cmp = $this->mode === SortMode::DESC
             ? static fn(array $a, array $b): int => $b[1] <=> $a[1]
             : static fn(array $a, array $b): int => $a[1] <=> $b[1];
 
-        foreach ($this->listeners as &$bucket) {
-            uasort($bucket, $cmp); // preserve token ids for unsubscribe
-        }
-        unset($bucket);
-
-        $this->sorted = true;
+        uasort($this->listeners[$eventType], $cmp); // preserve token ids for unsubscribe
+        $this->sorted[$eventType] = true;
     }
 }

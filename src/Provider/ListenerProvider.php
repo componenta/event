@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Event\Provider;
 
+use InvalidArgumentException;
+
 final class ListenerProvider implements EventTypeAwareProviderInterface
 {
     /** @var array<class-string, array<int, callable>> */
@@ -32,14 +34,13 @@ final class ListenerProvider implements EventTypeAwareProviderInterface
      */
     public function addListener(string $eventType, callable $listener): \Closure
     {
-        $id = $this->nextId++;
-        $this->listeners[$eventType][$id] = $listener;
+        $id = $this->register($eventType, $listener);
+        $owner = $this;
 
-        return function () use ($eventType, $id): void {
-            unset($this->listeners[$eventType][$id]);
-            if (empty($this->listeners[$eventType])) {
-                unset($this->listeners[$eventType]);
-            }
+        return static function () use (&$owner, $eventType, $id): void {
+            $provider = $owner;
+            $owner = null;
+            $provider?->removeRegistration($eventType, $id);
         };
     }
 
@@ -51,15 +52,35 @@ final class ListenerProvider implements EventTypeAwareProviderInterface
     public function addListeners(iterable $listeners): self
     {
         foreach ($listeners as $eventType => $group) {
-            if (is_callable($group)) {
-                $this->addListener($eventType, $group);
-                continue;
-            }
-            foreach ($group as $listener) {
-                $this->addListener($eventType, $listener);
-            }
+            $this->registerGroup($eventType, $group);
         }
         return $this;
+    }
+
+    /** @param class-string $eventType */
+    private function registerGroup(string $eventType, mixed $group): void
+    {
+        if (is_callable($group)) {
+            $this->register($eventType, $group);
+            return;
+        }
+        if (!is_iterable($group)) {
+            throw new InvalidArgumentException('Listener group must be callable or iterable.');
+        }
+        foreach ($group as $listener) {
+            if (!is_callable($listener)) {
+                throw new InvalidArgumentException('Invalid listener entry in group.');
+            }
+            $this->register($eventType, $listener);
+        }
+    }
+
+    /** @param class-string $eventType */
+    private function register(string $eventType, callable $listener): int
+    {
+        $id = $this->nextId++;
+        $this->listeners[$eventType][$id] = $listener;
+        return $id;
     }
 
     /**
@@ -73,14 +94,20 @@ final class ListenerProvider implements EventTypeAwareProviderInterface
 
         foreach ($this->listeners[$eventType] as $id => $registered) {
             if ($registered === $listener) {
-                unset($this->listeners[$eventType][$id]);
-                if (empty($this->listeners[$eventType])) {
-                    unset($this->listeners[$eventType]);
-                }
+                $this->removeRegistration($eventType, $id);
                 return true;
             }
         }
         return false;
+    }
+
+    /** @param class-string $eventType */
+    private function removeRegistration(string $eventType, int $id): void
+    {
+        unset($this->listeners[$eventType][$id]);
+        if (empty($this->listeners[$eventType])) {
+            unset($this->listeners[$eventType]);
+        }
     }
 
     /**

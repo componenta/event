@@ -57,6 +57,20 @@ describe('CompositeProvider', function () {
             expect($composite->add($child))->toBe($composite)
                 ->and($composite->contains($child))->toBeTrue();
         });
+
+        it('rejects a provider cycle at registration without mutating the provider list', function (bool $direct) {
+            $target = new CompositeProvider();
+            $provider = $direct ? $target : new CompositeProvider([new CompositeProvider([$target])]);
+            $rejected = false;
+            try {
+                $target->add($provider);
+            } catch (\InvalidArgumentException) {
+                $rejected = true;
+            }
+
+            expect($rejected)->toBeTrue()
+                ->and($target->providers)->toBe([]);
+        })->with(['direct' => true, 'transitive' => false]);
     });
 
     describe('contains', function () {

@@ -148,6 +148,23 @@ describe('PrioritizedProvider', function () {
     });
 
     describe('removeListener / contains / has', function () {
+        it('removes the oldest matching registration regardless of sort history', function (bool $sortFirst) {
+            $provider = new PrioritizedProvider();
+            $duplicate = static fn () => null;
+            $marker = static fn () => null;
+            $provider->addListener(TestEvent::class, $duplicate, -10);
+            $provider->addListener(TestEvent::class, $marker, 0);
+            $provider->addListener(TestEvent::class, $duplicate, 10);
+            $event = new TestEvent();
+
+            if ($sortFirst) {
+                iterator_to_array($provider->getListenersForEvent($event));
+            }
+
+            expect($provider->removeListener(TestEvent::class, $duplicate))->toBeTrue()
+                ->and(iterator_to_array($provider->getListenersForEvent($event)))->toBe([$duplicate, $marker]);
+        })->with(['before sorting' => false, 'after sorting' => true]);
+
         it('removeListener returns true and removes a registered listener', function () {
             $provider = new PrioritizedProvider();
             $listener = fn() => null;

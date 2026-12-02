@@ -3,10 +3,39 @@
 declare(strict_types=1);
 
 use Componenta\Event\Provider\ListenerProvider;
+use Componenta\Event\Provider\PrioritizedProvider;
 use Componenta\Event\Tests\Fixture\AnotherEvent;
 use Componenta\Event\Tests\Fixture\TestEvent;
 
 describe('ListenerProvider', function () {
+    it('releases the provider when the unsubscribe token is used', function (string $providerClass) {
+        $provider = new $providerClass();
+        $off = $provider->addListener(TestEvent::class, static fn () => null);
+        $reference = \WeakReference::create($provider);
+        unset($provider);
+
+        expect($reference->get())->not->toBeNull();
+        $off();
+        $off();
+
+        expect($reference->get() === null)->toBeTrue();
+    })->with([ListenerProvider::class, PrioritizedProvider::class]);
+
+    it('rejects a non-iterable group of listeners', function () {
+        expect(fn () => new ListenerProvider([TestEvent::class => 42]))
+            ->toThrow(\InvalidArgumentException::class, 'Listener group must be callable or iterable.');
+    });
+
+    it('keeps already added listeners when a later bulk entry is invalid', function () {
+        $provider = new ListenerProvider();
+        $listener = static fn () => null;
+
+        expect(fn () => $provider->addListeners([TestEvent::class => [$listener, 42]]))
+            ->toThrow(\InvalidArgumentException::class, 'Invalid listener entry in group.');
+        expect(iterator_to_array($provider->getListenersForEvent(new TestEvent()), preserve_keys: false))
+            ->toBe([$listener]);
+    });
+
     describe('getListenersForEvent', function () {
         it('yields all listeners registered for the event class', function () {
             $provider = new ListenerProvider();

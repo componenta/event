@@ -64,6 +64,42 @@ describe('EventDispatcher', function () {
         expect($calls)->toBe(['first']);
     });
 
+    it('checks propagation after a lazy provider supplies the next listener', function () {
+        $provider = new class implements ListenerProviderInterface {
+            /** @var list<string> */
+            public array $calls = [];
+
+            public function getListenersForEvent(object $event): iterable
+            {
+                yield function (): void { $this->calls[] = 'first'; };
+                $event->stopped = true;
+                yield function (): void { $this->calls[] = 'second'; };
+                $this->calls[] = 'advanced';
+            }
+        };
+        $event = new StoppableTestEvent();
+
+        expect((new EventDispatcher($provider))->dispatch($event))->toBe($event)
+            ->and($provider->calls)->toBe(['first']);
+    });
+
+    it('preserves the original event when a listener assigns a reference parameter', function () {
+        $event = new TestEvent();
+        $received = null;
+        $provider = new ListenerProvider();
+        $provider->addListener(TestEvent::class, function (TestEvent &$argument): void {
+            $argument->tag = 'mutated';
+            $argument = new TestEvent();
+        });
+        $provider->addListener(TestEvent::class, function (TestEvent $argument) use (&$received): void {
+            $received = $argument;
+        });
+
+        expect((new EventDispatcher($provider))->dispatch($event))->toBe($event)
+            ->and($received)->toBe($event)
+            ->and($event->tag)->toBe('mutated');
+    });
+
     it('does not invoke any listener when the event is already stopped on entry', function () {
         $called = false;
         $provider = new ListenerProvider();
