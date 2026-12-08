@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Componenta\Event\Provider;
 
-use InvalidArgumentException;
-
 final class ListenerProvider implements EventTypeAwareProviderInterface
 {
     /** @var array<class-string, array<int, callable>> */
@@ -52,27 +50,15 @@ final class ListenerProvider implements EventTypeAwareProviderInterface
     public function addListeners(iterable $listeners): self
     {
         foreach ($listeners as $eventType => $group) {
-            $this->registerGroup($eventType, $group);
+            if (is_callable($group)) {
+                $this->register($eventType, $group);
+                continue;
+            }
+            foreach ($group as $listener) {
+                $this->register($eventType, $listener);
+            }
         }
         return $this;
-    }
-
-    /** @param class-string $eventType */
-    private function registerGroup(string $eventType, mixed $group): void
-    {
-        if (is_callable($group)) {
-            $this->register($eventType, $group);
-            return;
-        }
-        if (!is_iterable($group)) {
-            throw new InvalidArgumentException('Listener group must be callable or iterable.');
-        }
-        foreach ($group as $listener) {
-            if (!is_callable($listener)) {
-                throw new InvalidArgumentException('Invalid listener entry in group.');
-            }
-            $this->register($eventType, $listener);
-        }
     }
 
     /** @param class-string $eventType */

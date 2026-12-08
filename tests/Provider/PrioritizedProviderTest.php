@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Componenta\Event\Provider\PrioritizedProvider;
 use Componenta\Event\Provider\SortMode;
 use Componenta\Event\Tests\Fixture\PrioritizedInvokable;
+use Componenta\Event\Tests\Fixture\AnotherEvent;
 use Componenta\Event\Tests\Fixture\TestEvent;
 
 /**
@@ -148,22 +149,35 @@ describe('PrioritizedProvider', function () {
     });
 
     describe('removeListener / contains / has', function () {
-        it('removes the oldest matching registration regardless of sort history', function (bool $sortFirst) {
-            $provider = new PrioritizedProvider();
+        it('removes the first matching registration in the current provider order', function (SortMode $mode, bool $sortFirst) {
+            $provider = new PrioritizedProvider(mode: $mode);
             $duplicate = static fn () => null;
             $marker = static fn () => null;
-            $provider->addListener(TestEvent::class, $duplicate, -10);
+            $lastPriority = $mode === SortMode::DESC ? -10 : 10;
+            $offFirst = $provider->addListener(TestEvent::class, $duplicate, $lastPriority);
             $provider->addListener(TestEvent::class, $marker, 0);
-            $provider->addListener(TestEvent::class, $duplicate, 10);
-            $event = new TestEvent();
+            $offLast = $provider->addListener(TestEvent::class, $duplicate, -$lastPriority);
 
             if ($sortFirst) {
-                iterator_to_array($provider->getListenersForEvent($event));
+                iterator_to_array($provider->getListenersForEvent(new AnotherEvent()));
             }
 
             expect($provider->removeListener(TestEvent::class, $duplicate))->toBeTrue()
-                ->and(iterator_to_array($provider->getListenersForEvent($event)))->toBe([$duplicate, $marker]);
-        })->with(['before sorting' => false, 'after sorting' => true]);
+                ->and(iterator_to_array($provider->getListenersForEvent(new TestEvent())))
+                ->toBe($sortFirst ? [$marker, $duplicate] : [$duplicate, $marker]);
+
+            $removedToken = $sortFirst ? $offLast : $offFirst;
+            $remainingToken = $sortFirst ? $offFirst : $offLast;
+            $removedToken();
+            expect($provider->contains(TestEvent::class, $duplicate))->toBeTrue();
+            $remainingToken();
+            expect(iterator_to_array($provider->getListenersForEvent(new TestEvent())))->toBe([$marker]);
+        })->with([
+            'descending before sorting' => [SortMode::DESC, false],
+            'descending after another event sorted the provider' => [SortMode::DESC, true],
+            'ascending before sorting' => [SortMode::ASC, false],
+            'ascending after another event sorted the provider' => [SortMode::ASC, true],
+        ]);
 
         it('removeListener returns true and removes a registered listener', function () {
             $provider = new PrioritizedProvider();

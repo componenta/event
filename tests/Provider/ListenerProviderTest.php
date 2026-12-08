@@ -21,17 +21,12 @@ describe('ListenerProvider', function () {
         expect($reference->get() === null)->toBeTrue();
     })->with([ListenerProvider::class, PrioritizedProvider::class]);
 
-    it('rejects a non-iterable group of listeners', function () {
-        expect(fn () => new ListenerProvider([TestEvent::class => 42]))
-            ->toThrow(\InvalidArgumentException::class, 'Listener group must be callable or iterable.');
-    });
-
     it('keeps already added listeners when a later bulk entry is invalid', function () {
         $provider = new ListenerProvider();
         $listener = static fn () => null;
 
         expect(fn () => $provider->addListeners([TestEvent::class => [$listener, 42]]))
-            ->toThrow(\InvalidArgumentException::class, 'Invalid listener entry in group.');
+            ->toThrow(\TypeError::class);
         expect(iterator_to_array($provider->getListenersForEvent(new TestEvent()), preserve_keys: false))
             ->toBe([$listener]);
     });

@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Componenta\Event\Provider;
 
+use function Componenta\Array\array_sort_by_int_field;
+
 final class PrioritizedProvider implements EventTypeAwareProviderInterface
 {
     /** @var array<class-string, array<int, array{0: callable, 1: int}>> */
     private array $listeners = [];
 
-    /** @var array<class-string, true>|bool Legacy serialized providers store a global boolean. */
-    private array|bool $sorted = false;
+    private bool $sorted = false;
 
     private int $nextId = 0;
 
@@ -26,10 +27,9 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
 
     public function getListenersForEvent(object $event): \Generator
     {
-        $eventType = $event::class;
-        $this->sort($eventType);
+        $this->sort();
 
-        foreach ($this->listeners[$eventType] ?? [] as [$listener,]) {
+        foreach ($this->listeners[$event::class] ?? [] as [$listener,]) {
             yield $listener;
         }
     }
@@ -64,9 +64,7 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
 
         $id = $this->nextId++;
         $this->listeners[$eventType][$id] = [$listener, $priority];
-        if (is_array($this->sorted)) {
-            unset($this->sorted[$eventType]);
-        }
+        $this->sorted = false;
         return $id;
     }
 
@@ -134,17 +132,13 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
      */
     public function removeListener(string $eventType, callable $listener): bool
     {
-        $oldestId = null;
         foreach ($this->listeners[$eventType] ?? [] as $id => [$registered,]) {
-            if ($registered === $listener && ($oldestId === null || $id < $oldestId)) {
-                $oldestId = $id;
+            if ($registered === $listener) {
+                $this->removeRegistration($eventType, $id);
+                return true;
             }
         }
-        if ($oldestId === null) {
-            return false;
-        }
-        $this->removeRegistration($eventType, $oldestId);
-        return true;
+        return false;
     }
 
     /** @param class-string $eventType */
@@ -153,9 +147,6 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
         unset($this->listeners[$eventType][$id]);
         if (empty($this->listeners[$eventType])) {
             unset($this->listeners[$eventType]);
-            if (is_array($this->sorted)) {
-                unset($this->sorted[$eventType]);
-            }
         }
     }
 
@@ -179,23 +170,20 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
     }
 
     /** @param class-string $eventType */
-    private function sort(string $eventType): void
+    private function sort(): void
     {
-        if (!isset($this->listeners[$eventType])) {
-            return;
-        }
-        if (is_bool($this->sorted)) {
-            $this->sorted = [];
-        }
-        if (isset($this->sorted[$eventType])) {
+        if ($this->sorted) {
             return;
         }
 
-        $cmp = $this->mode === SortMode::DESC
-            ? static fn(array $a, array $b): int => $b[1] <=> $a[1]
-            : static fn(array $a, array $b): int => $a[1] <=> $b[1];
+        $descending = $this->mode === SortMode::DESC;
+        foreach ($this->listeners as &$bucket) {
+            if (count($bucket) > 1) {
+                $bucket = array_sort_by_int_field($bucket, 1, $descending);
+            }
+        }
+        unset($bucket);
 
-        uasort($this->listeners[$eventType], $cmp); // preserve token ids for unsubscribe
-        $this->sorted[$eventType] = true;
+        $this->sorted = true;
     }
 }

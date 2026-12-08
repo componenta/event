@@ -3,7 +3,7 @@
 ![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-blue)
 ![License MIT](https://img.shields.io/badge/License-MIT-green)
 ![PSR-14](https://img.shields.io/badge/PSR-14-informational)
-![Tests](https://img.shields.io/badge/tests-79%20passed-brightgreen)
+![Tests](https://github.com/componenta/event/actions/workflows/tests.yml/badge.svg)
 
 Minimal PSR-14 event dispatcher with prioritized and composite listener providers. Mutable providers with unsubscribe tokens, immutable dispatcher.
 
@@ -76,7 +76,7 @@ $provider->contains(PostPublished::class, $handler);        // bool
 
 ### `PrioritizedProvider`
 
-Listeners are dispatched in priority order. Sorting is lazy and cached per event class. Adding a listener invalidates only that class's order.
+Listeners are dispatched in priority order. Sorting is lazy and cached. Adding a listener invalidates the cached order.
 
 ```php
 use Componenta\Event\Provider\PrioritizedProvider;
@@ -89,7 +89,7 @@ $provider->addListener(CommentPosted::class, $defaultHandler);  // 0 by default
 
 Priorities are resolved in this order: explicit `$priority` argument → `PrioritizedListenerInterface::$priority` → `0`. Listeners with equal priority are dispatched in registration order (stable sort).
 
-`removeListener()` removes the earliest matching registration. Use its unsubscribe token to remove a specific registration when a listener was added more than once.
+`removeListener()` removes the first matching callable in the provider's current order. An unsubscribe token removes its specific registration.
 
 ### `PrioritizedListenerInterface`
 

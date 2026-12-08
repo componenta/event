@@ -3,7 +3,7 @@
 ![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-blue)
 ![License MIT](https://img.shields.io/badge/License-MIT-green)
 ![PSR-14](https://img.shields.io/badge/PSR-14-informational)
-![Tests](https://img.shields.io/badge/tests-79%20passed-brightgreen)
+![Tests](https://github.com/componenta/event/actions/workflows/tests.yml/badge.svg)
 
 Минимальный PSR-14 event-диспатчер с приоритизированным и композитным провайдерами. Мутабельные провайдеры с токенами отписки, иммутабельный диспатчер.
 
@@ -76,7 +76,7 @@ $provider->contains(PostPublished::class, $handler);        // bool
 
 ### `PrioritizedProvider`
 
-Слушатели обходятся в порядке приоритета. Сортировка выполняется при первом обращении к классу события. Добавление слушателя сбрасывает кэш только для его класса.
+Слушатели обходятся в порядке приоритета. Сортировка выполняется лениво и кешируется. Добавление слушателя сбрасывает кеш.
 
 ```php
 use Componenta\Event\Provider\PrioritizedProvider;
@@ -89,7 +89,7 @@ $provider->addListener(CommentPosted::class, $defaultHandler);  // по умол
 
 Приоритет берётся в таком порядке: явный аргумент `$priority` → `PrioritizedListenerInterface::$priority` → `0`. При равных приоритетах сохраняется порядок регистрации (стабильная сортировка).
 
-`removeListener()` снимает самую раннюю из совпадающих регистраций. Чтобы снять конкретную регистрацию одного и того же слушателя, используйте её токен отписки.
+`removeListener()` снимает первую совпавшую регистрацию в текущем порядке провайдера. Токен отписки снимает конкретную регистрацию.
 
 ### `PrioritizedListenerInterface`
 

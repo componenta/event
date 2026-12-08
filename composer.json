@@ -12,6 +12,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
+        "componenta/array": "^1.1",
         "psr/event-dispatcher": "^1.0"
     },
     "require-dev": {
