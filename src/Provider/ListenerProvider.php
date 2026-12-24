@@ -50,15 +50,24 @@ final class ListenerProvider implements EventTypeAwareProviderInterface
     public function addListeners(iterable $listeners): self
     {
         foreach ($listeners as $eventType => $group) {
-            if (is_callable($group)) {
-                $this->register($eventType, $group);
-                continue;
-            }
-            foreach ($group as $listener) {
-                $this->register($eventType, $listener);
-            }
+            $this->registerGroup($eventType, $group);
         }
         return $this;
+    }
+
+    /**
+     * @param class-string $eventType
+     * @param callable|iterable<callable> $group
+     */
+    private function registerGroup(string $eventType, callable|iterable $group): void
+    {
+        if (is_callable($group)) {
+            $this->register($eventType, $group);
+            return;
+        }
+        foreach ($group as $listener) {
+            $this->register($eventType, $listener);
+        }
     }
 
     /** @param class-string $eventType */

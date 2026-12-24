@@ -8,6 +8,20 @@ use Componenta\Event\Tests\Fixture\AnotherEvent;
 use Componenta\Event\Tests\Fixture\TestEvent;
 
 describe('ListenerProvider', function () {
+    it('rejects a non-iterable listener group without inspecting object properties', function (mixed $group) {
+        $provider = new ListenerProvider();
+        $first = static fn () => null;
+
+        expect(fn () => $provider->addListeners([TestEvent::class => $first, AnotherEvent::class => $group]))
+            ->toThrow(TypeError::class);
+        expect($provider->contains(TestEvent::class, $first))->toBeTrue()
+            ->and($provider->has(AnotherEvent::class))->toBeFalse();
+    })->with([
+        'invalid function name' => ['missing_listener_function'],
+        'plain object with a callable property' => [(object) ['callback' => 'strlen']],
+        'null' => [null],
+    ]);
+
     it('releases the provider when the unsubscribe token is used', function (string $providerClass) {
         $provider = new $providerClass();
         $off = $provider->addListener(TestEvent::class, static fn () => null);

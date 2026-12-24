@@ -1,6 +1,6 @@
 # Componenta Event
 
-![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-blue)
+![PHP 8.5+](https://img.shields.io/badge/PHP-8.5%2B-blue)
 ![License MIT](https://img.shields.io/badge/License-MIT-green)
 ![PSR-14](https://img.shields.io/badge/PSR-14-informational)
 ![Tests](https://github.com/componenta/event/actions/workflows/tests.yml/badge.svg)
@@ -17,7 +17,8 @@ composer require componenta/event
 
 ## Requirements
 
-- PHP 8.4+
+- PHP 8.5+
+- `componenta/array` ^1.2 for stable priority sorting.
 - `psr/event-dispatcher` ^1.0
 
 ## Related Packages
@@ -55,7 +56,7 @@ $event = $dispatcher->dispatch(new OrderPlaced(...));  // returns the event
 $fork  = $dispatcher->withProvider($otherProvider);    // new instance
 ```
 
-Events implementing `Psr\EventDispatcher\StoppableEventInterface` halt propagation when `isPropagationStopped()` becomes `true`. An already-stopped event skips all listeners.
+Events implementing `Psr\EventDispatcher\StoppableEventInterface` halt propagation when `isPropagationStopped()` becomes `true`. An already-stopped event skips all listeners. When a provider or listener throws, dispatch stops and the original exception or error reaches the caller.
 
 ### `ListenerProvider`
 
@@ -123,6 +124,8 @@ $dispatcher = new EventDispatcher($composite);
 
 ## Bulk Registration
 
+`ListenerProvider` accepts a callable or an iterable of callables for each event class. An invalid group or entry raises `TypeError`. `PrioritizedProvider` also accepts explicit priority pairs and raises `InvalidArgumentException` for invalid groups or entries. Both providers retain registrations made before the failure.
+
 ```php
 $provider->addListeners([
     PostPublished::class => [$sendDigest, $updateIndex],
@@ -174,7 +177,7 @@ function withTemporaryListener(ListenerProvider $p, string $event, callable $h, 
 | `PrioritizedListenerInterface` | Listener-side priority declaration |
 | `SortMode` | `ASC` / `DESC` for `PrioritizedProvider` |
 
-All mutable providers expose: `addListener`, `addListeners`, `removeListener`, `contains`, `has`. `addListener` returns an unsubscribe `Closure`.
+`ListenerProvider` and `PrioritizedProvider` expose `addListener`, `addListeners`, `removeListener`, `contains` and `has`. `addListener` returns an unsubscribe `Closure`. Use `CompositeProvider::add()` to register a child provider.
 
 ## License
 

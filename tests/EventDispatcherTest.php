@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Componenta\Event\EventDispatcher;
+use Componenta\Event\Provider\CompositeProvider;
 use Componenta\Event\Provider\ListenerProvider;
 use Componenta\Event\Tests\Fixture\AnotherEvent;
 use Componenta\Event\Tests\Fixture\StoppableTestEvent;
@@ -10,6 +11,60 @@ use Componenta\Event\Tests\Fixture\TestEvent;
 use Psr\EventDispatcher\ListenerProviderInterface;
 
 describe('EventDispatcher', function () {
+    it('propagates the original failure without advancing to later listeners', function (bool $inProvider) {
+        $provider = new class ($inProvider) implements ListenerProviderInterface {
+            public array $calls = [];
+            public readonly Throwable $failure;
+
+            public function __construct(private bool $inProvider)
+            {
+                $this->failure = $inProvider ? new RuntimeException('provider') : new Error('listener');
+            }
+
+            public function getListenersForEvent(object $event): iterable
+            {
+                yield function (): void {
+                    $this->calls[] = 'first';
+                    if (!$this->inProvider) {
+                        throw $this->failure;
+                    }
+                };
+                if ($this->inProvider) {
+                    throw $this->failure;
+                }
+                $this->calls[] = 'advanced';
+            }
+        };
+
+        $caught = null;
+        try {
+            (new EventDispatcher($provider))->dispatch(new TestEvent());
+        } catch (RuntimeException|Error $failure) {
+            $caught = $failure;
+        }
+
+        expect($caught)->toBe($provider->failure)
+            ->and($provider->calls)->toBe(['first']);
+    })->with(['provider exception' => true, 'listener error' => false]);
+
+    it('leaves the next composite child untouched after propagation stops', function () {
+        $first = new ListenerProvider();
+        $first->addListener(StoppableTestEvent::class, static function (StoppableTestEvent $event): void {
+            $event->stopped = true;
+        });
+        $next = new class implements ListenerProviderInterface {
+            public function getListenersForEvent(object $event): iterable
+            {
+                throw new LogicException('A stopped event reached the next provider.');
+            }
+        };
+        $dispatcher = new EventDispatcher(new CompositeProvider([$first, $next]));
+        $event = new StoppableTestEvent();
+
+        expect($dispatcher->dispatch($event))->toBe($event)
+            ->and($event->stopped)->toBeTrue();
+    });
+
     it('returns the same event instance passed in', function () {
         $dispatcher = new EventDispatcher(new ListenerProvider());
         $event = new TestEvent();

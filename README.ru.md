@@ -1,6 +1,6 @@
 # Componenta Event
 
-![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-blue)
+![PHP 8.5+](https://img.shields.io/badge/PHP-8.5%2B-blue)
 ![License MIT](https://img.shields.io/badge/License-MIT-green)
 ![PSR-14](https://img.shields.io/badge/PSR-14-informational)
 ![Tests](https://github.com/componenta/event/actions/workflows/tests.yml/badge.svg)
@@ -17,7 +17,8 @@ composer require componenta/event
 
 ## Требования
 
-- PHP 8.4+
+- PHP 8.5+
+- `componenta/array` ^1.2 для устойчивой сортировки по приоритету. Учитывайте требования выбранной версии Array к PHP.
 - `psr/event-dispatcher` ^1.0
 
 ## Связанные пакеты
@@ -55,7 +56,7 @@ $event = $dispatcher->dispatch(new OrderPlaced(...));  // возвращает �
 $fork  = $dispatcher->withProvider($otherProvider);    // новый экземпляр
 ```
 
-События, реализующие `Psr\EventDispatcher\StoppableEventInterface`, прерывают обход как только `isPropagationStopped()` возвращает `true`. Если событие пришло уже остановленным — листенеры не вызываются вовсе.
+Для событий с интерфейсом `Psr\EventDispatcher\StoppableEventInterface` обход прекращается, как только `isPropagationStopped()` возвращает `true`. Если событие уже остановлено, диспетчер пропускает всех слушателей. При ошибке провайдера или слушателя диспетчер останавливает обход и передаёт вызывающему коду исходное исключение или ошибку.
 
 ### `ListenerProvider`
 
@@ -123,6 +124,8 @@ $dispatcher = new EventDispatcher($composite);
 
 ## Массовая регистрация
 
+`ListenerProvider` принимает для каждого класса событий один обработчик или итерируемую группу обработчиков. При неверной группе или элементе он выбрасывает `TypeError`. `PrioritizedProvider` также принимает пары с явным приоритетом и при неверной группе или элементе выбрасывает `InvalidArgumentException`. В обоих случаях регистрации до ошибки сохраняются.
+
 ```php
 $provider->addListeners([
     PostPublished::class => [$sendDigest, $updateIndex],
@@ -174,7 +177,7 @@ function withTemporaryListener(ListenerProvider $p, string $event, callable $h, 
 | `PrioritizedListenerInterface` | Декларация приоритета на стороне листенера |
 | `SortMode` | `ASC` / `DESC` для `PrioritizedProvider` |
 
-Все мутабельные провайдеры предоставляют: `addListener`, `addListeners`, `removeListener`, `contains`, `has`. `addListener` возвращает `Closure` для отписки.
+У `ListenerProvider` и `PrioritizedProvider` есть методы `addListener`, `addListeners`, `removeListener`, `contains` и `has`. Метод `addListener` возвращает `Closure` для отписки. Дочерний провайдер регистрируется через `CompositeProvider::add()`.
 
 ## Лицензия
 

@@ -169,7 +169,6 @@ final class PrioritizedProvider implements EventTypeAwareProviderInterface
         return false;
     }
 
-    /** @param class-string $eventType */
     private function sort(): void
     {
         if ($this->sorted) {
