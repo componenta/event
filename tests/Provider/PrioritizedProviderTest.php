@@ -275,11 +275,31 @@ describe('PrioritizedProvider', function () {
                 ->toThrow(InvalidArgumentException::class);
         });
 
-        it('throws InvalidArgumentException when an iterable group contains a non-callable entry', function () {
-            expect(fn() => (new PrioritizedProvider())->addListeners([
-                TestEvent::class => [fn() => null, 'not-a-callable'],
-            ]))->toThrow(InvalidArgumentException::class);
-        });
+        it('retains the valid registrations before a bulk failure', function (SortMode $mode, array $expected, bool $invalidGroup) {
+            $log = [];
+            $event = new TestEvent();
+            $provider = new PrioritizedProvider([], $mode);
+            $provider->addListener(TestEvent::class, tag('existing', $log), 2);
+            foreach ($provider->getListenersForEvent($event) as $listener) {
+                $listener($event);
+            }
+            expect($log)->toBe(['existing']);
+            $log = [];
+
+            $valid = [tag('retained', $log), 7];
+            $entries = $invalidGroup
+                ? [TestEvent::class => [$valid], AnotherEvent::class => 123]
+                : [TestEvent::class => [$valid, 'not-a-callable', tag('unreached', $log)]];
+            expect(fn () => $provider->addListeners($entries))->toThrow(InvalidArgumentException::class);
+
+            foreach ($provider->getListenersForEvent($event) as $listener) {
+                $listener($event);
+            }
+            expect($log)->toBe($expected);
+        })->with([
+            'ascending' => [SortMode::ASC, ['existing', 'retained']],
+            'descending' => [SortMode::DESC, ['retained', 'existing']],
+        ])->with(['bad entry' => [false], 'bad group' => [true]]);
 
         it('returns the provider for fluent chaining', function () {
             $provider = new PrioritizedProvider();
